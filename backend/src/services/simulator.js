@@ -5,6 +5,9 @@ import {
   calculateRunRate,
   isInningsComplete
 } from "./cricketEngine.js";
+import {
+  resolvePredictions
+} from "./predictionEngine.js";
 
 const MATCH_ID = "demo";
 const INDIA_PLAYERS = {
@@ -215,7 +218,34 @@ const bowler =
 
     const wickets =
       stats.wickets + (delivery.isWicket ? 1 : 0);
+    const overCompleted =
+  delivery.isLegal && legalBalls % 6 === 0;
 
+const inningsCompleted = isInningsComplete(
+  legalBalls,
+  wickets,
+  match.total_overs,
+  totalRuns,
+  target
+);
+
+if (overCompleted || inningsCompleted) {
+  const resolution = await resolvePredictions(
+    client,
+    MATCH_ID,
+    cycle,
+    innings,
+    overNumber
+  );
+
+  if (resolution.resolvedCount > 0) {
+    console.log(
+      `[Predictions] Over ${overNumber + 1} | ` +
+      `Runs: ${resolution.actualRuns} | ` +
+      `Resolved: ${resolution.resolvedCount}`
+    );
+  }
+}
     await client.query("COMMIT");
 
 const event = {
