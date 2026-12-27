@@ -90,3 +90,24 @@ VALUES (
     'demo', 'India', 'Australia', 'live', 20
 )
 ON CONFLICT (id) DO NOTHING;
+
+ALTER TABLE matches
+ADD COLUMN IF NOT EXISTS cycle INTEGER NOT NULL DEFAULT 1;
+
+ALTER TABLE balls
+ADD COLUMN IF NOT EXISTS cycle INTEGER NOT NULL DEFAULT 1;
+
+ALTER TABLE predictions
+ADD COLUMN IF NOT EXISTS cycle INTEGER NOT NULL DEFAULT 1;
+
+ALTER TABLE predictions
+DROP CONSTRAINT IF EXISTS
+predictions_user_id_match_id_innings_over_number_key;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_unique_prediction_cycle
+ON predictions (
+    user_id, match_id, cycle, innings, over_number
+);
+
+CREATE INDEX IF NOT EXISTS idx_balls_match_cycle
+ON balls (match_id, cycle, innings, seq);

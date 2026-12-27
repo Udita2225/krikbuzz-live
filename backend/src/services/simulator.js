@@ -1,0 +1,227 @@
+import pool from "../db.js";
+import {
+  generateDelivery,
+  calculateOvers,
+  calculateRunRate,
+  isInningsComplete
+} from "./cricketEngine.js";
+
+const MATCH_ID = "demo";
+
+let timer = null;
+let running = false;
+
+async function getInningsStats(client, cycle, innings) {
+  const result = await client.query(
+    `SELECT
+       COALESCE(SUM(runs + extras), 0)::int AS runs,
+       COUNT(*) FILTER (WHERE is_legal)::int AS legal_balls,
+       COUNT(*) FILTER (WHERE is_wicket)::int AS wickets
+     FROM balls
+     WHERE match_id = $1
+       AND cycle = $2
+       AND innings = $3`,
+    [MATCH_ID, cycle, innings]
+  );
+
+  return result.rows[0];
+}
+
+export async function simulateBall() {
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    const matchResult = await client.query(
+      "SELECT * FROM matches WHERE id = $1 FOR UPDATE",
+      [MATCH_ID]
+    );
+
+    const match = matchResult.rows[0];
+
+    if (!match) {
+      throw new Error("Demo match not found");
+    }
+
+    let cycle = match.cycle;
+    let innings = match.current_innings;
+
+    let stats = await getInningsStats(
+      client, cycle, innings
+    );
+
+    let target = null;
+
+    if (innings === 2) {
+      const firstInnings = await getInningsStats(
+        client, cycle, 1
+      );
+
+      target = firstInnings.runs + 1;
+    }
+
+    // Move to next innings or restart match
+    if (
+      isInningsComplete(
+        stats.legal_balls,
+        stats.wickets,
+        match.total_overs,
+        stats.runs,
+        target
+      )
+    ) {
+      if (innings === 1) {
+        target = stats.runs + 1;
+        innings = 2;
+      } else {
+        cycle++;
+        innings = 1;
+        target = null;
+      }
+
+      stats = {
+        runs: 0,
+        legal_balls: 0,
+        wickets: 0
+      };
+
+      await client.query(
+        `UPDATE matches
+         SET cycle = $1, current_innings = $2
+         WHERE id = $3`,
+        [cycle, innings, MATCH_ID]
+      );
+    }
+
+    // Generate a unique increasing sequence number
+    const seqResult = await client.query(
+      `SELECT COALESCE(MAX(seq), 0) + 1 AS seq
+       FROM balls WHERE match_id = $1`,
+      [MATCH_ID]
+    );
+
+    const seq = Number(seqResult.rows[0].seq);
+
+    const delivery = generateDelivery();
+
+    const overNumber =
+      Math.floor(stats.legal_balls / 6);
+
+    const ballNumber =
+      (stats.legal_balls % 6) + 1;
+
+    const batsman =
+      innings === 1
+        ? "India Batter"
+        : "Australia Batter";
+
+    const bowler =
+      innings === 1
+        ? "Australia Bowler"
+        : "India Bowler";
+
+    const result = await client.query(
+      `INSERT INTO balls (
+        match_id, seq, cycle, innings,
+        over_number, ball_number,
+        batsman, bowler, runs, extras,
+        extra_type, is_legal, is_wicket
+      )
+      VALUES (
+        $1, $2, $3, $4, $5, $6, $7,
+        $8, $9, $10, $11, $12, $13
+      )
+      RETURNING *`,
+      [
+        MATCH_ID,
+        seq,
+        cycle,
+        innings,
+        overNumber,
+        ballNumber,
+        batsman,
+        bowler,
+        delivery.runs,
+        delivery.extras,
+        delivery.extraType,
+        delivery.isLegal,
+        delivery.isWicket
+      ]
+    );
+
+    const totalRuns =
+      stats.runs + delivery.runs + delivery.extras;
+
+    const legalBalls =
+      stats.legal_balls + (delivery.isLegal ? 1 : 0);
+
+    const wickets =
+      stats.wickets + (delivery.isWicket ? 1 : 0);
+
+    await client.query("COMMIT");
+
+    const event = {
+      ...result.rows[0],
+      type: "ball",
+      seq,
+      scoreboard: {
+        runs: totalRuns,
+        wickets,
+        legalBalls,
+        overs: calculateOvers(legalBalls),
+        runRate: calculateRunRate(
+          totalRuns, legalBalls
+        ),
+        target
+      }
+    };
+
+    console.log(
+      `[Ball ${seq}] Cycle ${cycle} | ` +
+      `Innings ${innings} | ` +
+      `${totalRuns}/${wickets} ` +
+      `(${event.scoreboard.overs} overs)`
+    );
+
+    return event;
+
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+// Start automatic simulation
+export function startSimulator(onBall = () => {}) {
+  if (timer) return;
+
+  async function tick() {
+    if (running) return;
+
+    running = true;
+
+    try {
+      const event = await simulateBall();
+      await onBall(event);
+    } catch (error) {
+      console.error("Simulator error:", error.message);
+    } finally {
+      running = false;
+    }
+  }
+
+  timer = setInterval(tick, 2500);
+
+  void tick();
+
+  console.log("Live cricket simulator started");
+}
+
+// Stop simulation
+export function stopSimulator() {
+  clearInterval(timer);
+  timer = null;
+}
