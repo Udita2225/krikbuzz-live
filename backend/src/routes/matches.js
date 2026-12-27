@@ -49,9 +49,36 @@ router.get("/:id", async (req, res) => {
     }
 
     const match = result.rows[0];
+    const firstInningsResult = await pool.query(
+  `SELECT
+     COALESCE(SUM(runs + extras), 0)::int AS runs,
+     COUNT(*) FILTER (
+       WHERE is_wicket
+     )::int AS wickets,
+     COUNT(*) FILTER (
+       WHERE is_legal
+     )::int AS legal_balls
+   FROM balls
+   WHERE match_id = $1
+     AND cycle = $2
+     AND innings = 1`,
+  [match.id, match.cycle]
+);
+
+const firstInnings = firstInningsResult.rows[0];
+
+const target =
+  match.current_innings === 2
+    ? firstInnings.runs + 1
+    : null;
 
     res.json({
       ...match,
+      firstInnings: {
+  runs: firstInnings.runs,
+  wickets: firstInnings.wickets,
+  overs: calculateOvers(firstInnings.legal_balls)
+},
       scoreboard: {
         battingTeam:
           match.current_innings === 1
@@ -74,7 +101,18 @@ router.get("/:id", async (req, res) => {
         runRate: calculateRunRate(
           match.runs,
           match.legal_balls
-        )
+        ),target,
+
+runsRequired:
+  target !== null
+    ? Math.max(0, target - match.runs)
+    : null,
+
+ballsRemaining:
+  Math.max(
+    0,
+    match.total_overs * 6 - match.legal_balls
+  ),
       }
     });
 

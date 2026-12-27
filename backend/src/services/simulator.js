@@ -7,6 +7,51 @@ import {
 } from "./cricketEngine.js";
 
 const MATCH_ID = "demo";
+const INDIA_PLAYERS = {
+  batters: [
+    "Rohit Sharma",
+    "Virat Kohli",
+    "Shubman Gill",
+    "Suryakumar Yadav",
+    "Rishabh Pant",
+    "Hardik Pandya",
+    "Ravindra Jadeja",
+    "Axar Patel",
+    "Kuldeep Yadav",
+    "Jasprit Bumrah",
+    "Arshdeep Singh"
+  ],
+  bowlers: [
+    "Jasprit Bumrah",
+    "Arshdeep Singh",
+    "Hardik Pandya",
+    "Kuldeep Yadav",
+    "Axar Patel"
+  ]
+};
+
+const AUSTRALIA_PLAYERS = {
+  batters: [
+    "Travis Head",
+    "David Warner",
+    "Mitchell Marsh",
+    "Glenn Maxwell",
+    "Marcus Stoinis",
+    "Tim David",
+    "Matthew Wade",
+    "Pat Cummins",
+    "Mitchell Starc",
+    "Adam Zampa",
+    "Josh Hazlewood"
+  ],
+  bowlers: [
+    "Mitchell Starc",
+    "Josh Hazlewood",
+    "Pat Cummins",
+    "Adam Zampa",
+    "Glenn Maxwell"
+  ]
+};
 
 let timer = null;
 let running = false;
@@ -52,9 +97,10 @@ export async function simulateBall() {
     );
 
     let target = null;
+    let firstInnings = null;
 
     if (innings === 2) {
-      const firstInnings = await getInningsStats(
+      firstInnings = await getInningsStats(
         client, cycle, 1
       );
 
@@ -72,13 +118,15 @@ export async function simulateBall() {
       )
     ) {
       if (innings === 1) {
-        target = stats.runs + 1;
-        innings = 2;
-      } else {
-        cycle++;
-        innings = 1;
-        target = null;
-      }
+  firstInnings = { ...stats };
+  target = stats.runs + 1;
+  innings = 2;
+} else {
+  cycle++;
+  innings = 1;
+  target = null;
+  firstInnings = null;
+}
 
       stats = {
         runs: 0,
@@ -110,16 +158,25 @@ export async function simulateBall() {
 
     const ballNumber =
       (stats.legal_balls % 6) + 1;
+const battingSide =
+  innings === 1
+    ? INDIA_PLAYERS
+    : AUSTRALIA_PLAYERS;
 
-    const batsman =
-      innings === 1
-        ? "India Batter"
-        : "Australia Batter";
+const bowlingSide =
+  innings === 1
+    ? AUSTRALIA_PLAYERS
+    : INDIA_PLAYERS;
 
-    const bowler =
-      innings === 1
-        ? "Australia Bowler"
-        : "India Bowler";
+const batsman =
+  battingSide.batters[
+    Math.min(stats.wickets, 10)
+  ];
+
+const bowler =
+  bowlingSide.bowlers[
+    overNumber % bowlingSide.bowlers.length
+  ];
 
     const result = await client.query(
       `INSERT INTO balls (
@@ -161,21 +218,43 @@ export async function simulateBall() {
 
     await client.query("COMMIT");
 
-    const event = {
-      ...result.rows[0],
-      type: "ball",
-      seq,
-      scoreboard: {
-        runs: totalRuns,
-        wickets,
-        legalBalls,
-        overs: calculateOvers(legalBalls),
-        runRate: calculateRunRate(
-          totalRuns, legalBalls
-        ),
-        target
+const event = {
+  ...result.rows[0],
+  type: "ball",
+  seq,
+
+  firstInnings: firstInnings
+    ? {
+        runs: firstInnings.runs,
+        wickets: firstInnings.wickets,
+        overs: calculateOvers(
+          firstInnings.legal_balls
+        )
       }
-    };
+    : null,
+
+  scoreboard: {
+    runs: totalRuns,
+    wickets,
+    legalBalls,
+    overs: calculateOvers(legalBalls),
+    runRate: calculateRunRate(
+      totalRuns, legalBalls
+    ),
+
+    target,
+
+    runsRequired:
+      target !== null
+        ? Math.max(0, target - totalRuns)
+        : null,
+
+    ballsRemaining: Math.max(
+      0,
+      match.total_overs * 6 - legalBalls
+    )
+  }
+};
 
     console.log(
       `[Ball ${seq}] Cycle ${cycle} | ` +

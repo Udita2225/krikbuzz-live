@@ -90,6 +90,7 @@ export default function useLiveMatch(matchId = "demo") {
               ...previous,
               cycle: ball.cycle,
               current_innings: ball.innings,
+              firstInnings: ball.firstInnings,
               scoreboard: {
                 ...ball.scoreboard,
                 battingTeam:

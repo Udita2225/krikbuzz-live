@@ -53,6 +53,14 @@ function App() {
   } = useLiveMatch("demo");
 
   const score = match?.scoreboard;
+  const requiredRunRate =
+  score?.target != null &&
+  score?.ballsRemaining > 0
+    ? (
+        (score.runsRequired * 6) /
+        score.ballsRemaining
+      ).toFixed(2)
+    : "—";
 
   const currentBalls = balls.filter(
     ball =>
@@ -181,12 +189,65 @@ function App() {
                   {score.bowlingTeam}
                 </p>
 
-                <p className="mt-2 text-sm text-slate-400">
-                  Bowling
-                </p>
+                {match.current_innings === 2 &&
+match.firstInnings ? (
+  <>
+    <p className="mt-2 text-3xl font-bold">
+      {match.firstInnings.runs}/
+      {match.firstInnings.wickets}
+    </p>
+
+    <p className="mt-2 text-sm text-slate-400">
+      {match.firstInnings.overs} overs
+    </p>
+  </>
+) : (
+  <p className="mt-2 text-sm text-slate-400">
+    Yet to bat
+  </p>
+)}
               </div>
             </div>
+{match.current_innings === 2 &&
+score.target != null && (
+  <div className="mt-6 rounded-xl border
+    border-emerald-500/20 bg-emerald-500/5 p-4">
 
+    <p className="text-center text-sm font-semibold
+      text-emerald-400 sm:text-base">
+
+      {score.runsRequired === 0
+        ? `${score.battingTeam} won the match!`
+        : `${score.battingTeam} need ${score.runsRequired}
+           runs from ${score.ballsRemaining} balls`}
+    </p>
+
+    <div className="mt-4 grid grid-cols-2 gap-4
+      text-center">
+
+      <div>
+        <p className="text-xs text-slate-400">
+          Target
+        </p>
+
+        <p className="mt-1 text-xl font-bold">
+          {score.target}
+        </p>
+      </div>
+
+      <div>
+        <p className="text-xs text-slate-400">
+          Required Run Rate
+        </p>
+
+        <p className="mt-1 text-xl font-bold">
+          {requiredRunRate}
+        </p>
+      </div>
+
+    </div>
+  </div>
+)}
             <div className="mt-6 grid grid-cols-3 gap-3
               border-y border-slate-800 py-5">
 
