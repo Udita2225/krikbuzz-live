@@ -111,7 +111,7 @@ server.listen(PORT, () => {
     broadcastBall(ball);
 
     // Generate AI commentary asynchronously
-    // scheduleCommentary(ball, broadcastCommentary);
+    scheduleCommentary(ball, broadcastCommentary);
 
   });
 });

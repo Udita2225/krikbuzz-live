@@ -1,7 +1,28 @@
 import pool from "../db.js";
 import { generateAIResponse } from "./aiService.js";
 
-// Generate factual fallback commentary
+const commentaryCache = new Map();
+const pendingTypes = new Set();
+
+const MAX_REQUESTS_PER_MINUTE = 2;
+const MAX_REQUESTS_PER_DAY = 20;
+const CACHE_TTL = 24 * 60 * 60 * 1000;
+
+let requestTimestamps = [];
+let cooldownUntil = 0;
+
+// Identify the delivery category
+function getDeliveryType(ball) {
+  if (ball.is_wicket) return "wicket";
+
+  if (ball.extra_type) {
+    return ball.extra_type;
+  }
+
+  return `runs-${ball.runs}`;
+}
+
+// Factual commentary requiring no AI
 export function fallbackCommentary(ball) {
   const players = `${ball.bowler} to ${ball.batsman}`;
 
@@ -32,16 +53,16 @@ export function fallbackCommentary(ball) {
   return `${players}, ${ball.runs} run(s).`;
 }
 
-// Generate AI commentary using only recorded ball data
+// Verified commentary options
 function getCommentaryOptions(ball) {
   const batsman = ball.batsman;
   const bowler = ball.bowler;
 
   if (ball.is_wicket) {
     return [
-      `WICKET! ${bowler} dismisses ${batsman}.`,
-      `${batsman} departs! A wicket for ${bowler}.`,
-      `A breakthrough for ${bowler} as ${batsman} is dismissed.`
+      `WICKET! ${batsman} is dismissed.`,
+      `${batsman} departs!`,
+      `A breakthrough! ${batsman} loses his wicket.`
     ];
   }
 
@@ -49,7 +70,7 @@ function getCommentaryOptions(ball) {
     return [
       fallbackCommentary(ball),
       `${bowler} delivers a ${ball.extra_type}. ${ball.extras} added to the total.`,
-      `Extra runs! ${ball.extras} from a ${ball.extra_type} by ${bowler}.`
+      `Extra runs! ${ball.extras} from a ${ball.extra_type}.`
     ];
   }
 
@@ -87,8 +108,51 @@ function getCommentaryOptions(ball) {
   ];
 }
 
+function getCachedChoice(type) {
+  const cached = commentaryCache.get(type);
+
+  if (!cached) return null;
+
+  if (Date.now() - cached.createdAt >= CACHE_TTL) {
+    commentaryCache.delete(type);
+    return null;
+  }
+
+  return cached.choice;
+}
+
 export async function generateCommentary(ball) {
+  const type = getDeliveryType(ball);
   const options = getCommentaryOptions(ball);
+
+  const cachedChoice = getCachedChoice(type);
+
+  if (cachedChoice !== null) {
+    return options[cachedChoice];
+  }
+
+  const now = Date.now();
+
+  requestTimestamps = requestTimestamps.filter(
+    timestamp => now - timestamp < CACHE_TTL
+  );
+
+  const recentRequests = requestTimestamps.filter(
+    timestamp => now - timestamp < 60000
+  );
+
+  if (
+    now < cooldownUntil ||
+    pendingTypes.has(type) ||
+    pendingTypes.size >= 1 ||
+    recentRequests.length >= MAX_REQUESTS_PER_MINUTE ||
+    requestTimestamps.length >= MAX_REQUESTS_PER_DAY
+  ) {
+    return fallbackCommentary(ball);
+  }
+
+  pendingTypes.add(type);
+  requestTimestamps.push(now);
 
   try {
     const response = await generateAIResponse(
@@ -97,31 +161,31 @@ export async function generateCommentary(ball) {
           role: "system",
           content: `
 You are a cricket commentator.
-Select the most engaging commentary from
-the supplied verified options.
+
+Choose the most engaging factual commentary
+from the supplied verified options.
 
 Return only JSON:
 {"choice": 0}
 
 The choice must be 0, 1 or 2.
-Do not generate new commentary.
+Do not generate additional commentary.
           `
         },
         {
           role: "user",
           content: JSON.stringify({
-            delivery: {
-              batsman: ball.batsman,
-              bowler: ball.bowler,
-              runs: ball.runs,
-              extras: ball.extras,
-              wicket: ball.is_wicket
-            },
+            deliveryType: type,
             options
           })
         }
       ],
       {
+        model:
+          process.env.GROQ_COMMENTARY_MODEL ||
+          process.env.GROQ_MODEL ||
+          "openai/gpt-oss-20b",
+
         temperature: 0.3,
         maxTokens: 50,
         json: true
@@ -138,29 +202,39 @@ Do not generate new commentary.
       return fallbackCommentary(ball);
     }
 
+    commentaryCache.set(type, {
+      choice: result.choice,
+      createdAt: Date.now()
+    });
+
+    console.log(
+      `[AI Cache] Learned commentary style: ${type}`
+    );
+
     return options[result.choice];
 
   } catch (error) {
-    if (error.status === 429) {
-      cooldownUntil = Date.now() + 60000;
+    cooldownUntil =
+      Date.now() +
+      (error.status === 429 ? 60000 : 10000);
 
-      console.warn(
-        "AI rate limit reached. Using fallback commentary."
-      );
-    } else {
-      console.error(
-        "AI commentary error:",
-        error.message
-      );
-    }
+    console.warn(
+      "[AI Commentary] Using factual fallback."
+    );
 
     return fallbackCommentary(ball);
+
+  } finally {
+    pendingTypes.delete(type);
   }
 }
 
-// Generate, persist and return commentary update
 export async function enrichBallCommentary(ball) {
   const commentary = await generateCommentary(ball);
+
+  if (commentary === ball.commentary) {
+    return null;
+  }
 
   await pool.query(
     `UPDATE balls
@@ -181,52 +255,24 @@ export async function enrichBallCommentary(ball) {
     commentary
   };
 }
-const MAX_CONCURRENT_REQUESTS = 2;
-const MAX_REQUESTS_PER_MINUTE = 6;
 
-let activeRequests = 0;
-let cooldownUntil = 0;
-let requestTimestamps = [];
-
-export function scheduleCommentary(ball, onCommentary) {
-  const now = Date.now();
-
-  // Keep only requests from the last 60 seconds
-  requestTimestamps = requestTimestamps.filter(
-    timestamp => now - timestamp < 60000
-  );
-
-  if (
-    activeRequests >= MAX_CONCURRENT_REQUESTS ||
-    now < cooldownUntil ||
-    requestTimestamps.length >= MAX_REQUESTS_PER_MINUTE
-  ) {
-    return;
-  }
-
-  requestTimestamps.push(now);
-  activeRequests++;
-
+export function scheduleCommentary(
+  ball,
+  onCommentary
+) {
   void (async () => {
     try {
       const event = await enrichBallCommentary(ball);
 
-      onCommentary(event);
-
-      console.log(
-        `[Commentary ${ball.seq}] ${event.commentary}`
-      );
+      if (event) {
+        onCommentary(event);
+      }
 
     } catch (error) {
       console.error(
         "Commentary processing error:",
         error.message
       );
-
-      cooldownUntil = Date.now() + 10000;
-
-    } finally {
-      activeRequests--;
     }
   })();
 }
