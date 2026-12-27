@@ -17,7 +17,7 @@ import AuthModal from "./components/AuthModal";
 import PredictionCard from "./components/PredictionCard";
 import Leaderboard from "./components/Leaderboard";
 import FanChat from "./components/FanChat";
-
+import AskAI from "./components/AskAI";
 function getBallLabel(ball) {
   if (ball.is_wicket) return "W";
   if (ball.extra_type === "wide") return "Wd";
@@ -382,23 +382,7 @@ score.target != null && (
 />
 
   {/* Ask AI */}
-  <section className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
-
-    <Sparkles className="text-purple-400" />
-
-    <h3 className="mt-3 text-lg font-semibold">
-      Ask AI
-    </h3>
-
-    <p className="mt-1 text-sm text-slate-400">
-      Your intelligent cricket companion.
-    </p>
-
-    <p className="mt-4 text-xs text-slate-500">
-      Coming soon
-    </p>
-
-  </section>
+  <AskAI matchId="demo" />
 
 </div>
         {/* Ball-by-ball feed */}

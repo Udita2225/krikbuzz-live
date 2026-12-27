@@ -29,6 +29,7 @@ export async function generateAIResponse(
 
   const response = await client.chat.completions.create({
     model:
+    options.model ||
       process.env.GROQ_MODEL ||
       "openai/gpt-oss-20b",
     reasoning_effort: "low",
@@ -86,10 +87,14 @@ Return only a JSON object:
       }
     ],
     {
-      temperature: 0,
-      maxTokens: 100,
-      json: true
-    }
+     
+  model:
+    process.env.GROQ_ASK_MODEL ||
+    "openai/gpt-oss-120b",
+  temperature: 0.1,
+  maxTokens: 250
+} 
+    
   );
 
   const result = JSON.parse(response);
