@@ -10,6 +10,7 @@ import predictionRoutes from "./routes/predictions.js";
 import http from "node:http";
 import chatRoutes from "./routes/chat.js";
 import askRoutes from "./routes/ask.js";
+import adminRoutes from "./routes/admin.js";
 import {
   initializeWebSocket,
   broadcastBall,
@@ -39,6 +40,7 @@ app.use("/api/matches", matchRoutes);
 app.use("/api/matches", predictionRoutes);
 app.use("/api/matches", chatRoutes);
 app.use("/api/matches", askRoutes);
+app.use("/api/matches", adminRoutes);
 // Health check endpoint
 app.get("/api/health", (req, res) => {
   res.status(200).json({

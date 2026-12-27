@@ -328,21 +328,41 @@ const event = {
 }
 
 // Start automatic simulation
+let ballHandler = () => {};
+
+export async function triggerSimulation() {
+  if (running) {
+    return null;
+  }
+
+  running = true;
+
+  try {
+    const event = await simulateBall();
+
+    await ballHandler(event);
+
+    return event;
+
+  } finally {
+    running = false;
+  }
+}
+
 export function startSimulator(onBall = () => {}) {
   if (timer) return;
 
+  ballHandler = onBall;
+
   async function tick() {
-    if (running) return;
-
-    running = true;
-
     try {
-      const event = await simulateBall();
-      await onBall(event);
+      await triggerSimulation();
+
     } catch (error) {
-      console.error("Simulator error:", error.message);
-    } finally {
-      running = false;
+      console.error(
+        "Simulator error:",
+        error.message
+      );
     }
   }
 
@@ -353,7 +373,6 @@ export function startSimulator(onBall = () => {}) {
   console.log("Live cricket simulator started");
 }
 
-// Stop simulation
 export function stopSimulator() {
   clearInterval(timer);
   timer = null;
