@@ -49,6 +49,16 @@ router.get("/:id", async (req, res) => {
     }
 
     const match = result.rows[0];
+    const latestSequenceResult = await pool.query(
+  `SELECT COALESCE(MAX(seq), 0) AS seq
+   FROM balls
+   WHERE match_id = $1`,
+  [match.id]
+);
+
+const latestSequence = Number(
+  latestSequenceResult.rows[0].seq
+);
     const firstInningsResult = await pool.query(
   `SELECT
      COALESCE(SUM(runs + extras), 0)::int AS runs,
@@ -74,6 +84,7 @@ const target =
 
     res.json({
       ...match,
+      latestSequence,
       firstInnings: {
   runs: firstInnings.runs,
   wickets: firstInnings.wickets,

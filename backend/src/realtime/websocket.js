@@ -121,6 +121,11 @@ export function initializeWebSocket(server) {
 
 socket.pendingCommentary = [];
       socket.replaying = false;
+      socket.send(JSON.stringify({
+  type: "ready",
+  matchId,
+  latestSequence: socket.lastSeq
+}));
 
       console.log(
         `Replay completed at seq ${socket.lastSeq}`
@@ -145,6 +150,11 @@ socket.pendingCommentary = [];
 export function broadcastBall(event) {
   if (!wss) return;
 
+  event = {
+    ...event,
+    broadcastAt: Date.now()
+  };
+
   const payload = JSON.stringify(event);
 
   for (const socket of wss.clients) {
@@ -167,6 +177,7 @@ export function broadcastBall(event) {
   }
 }
 
+// Broadcast AI commentary updates
 export function broadcastCommentary(event) {
   if (!wss) return;
 
