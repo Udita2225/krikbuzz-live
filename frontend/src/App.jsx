@@ -3,9 +3,6 @@ import {
   Radio,
   Wifi,
   WifiOff,
-  Trophy,
-  Target,
-  MessageCircle,
   Sparkles,
   LoaderCircle,
   LogIn,
@@ -17,6 +14,10 @@ import useLiveMatch from "./hooks/useLiveMatch";
 import { useState } from "react";
 import useAuth from "./hooks/useAuth";
 import AuthModal from "./components/AuthModal";
+import PredictionCard from "./components/PredictionCard";
+import Leaderboard from "./components/Leaderboard";
+import FanChat from "./components/FanChat";
+
 function getBallLabel(ball) {
   if (ball.is_wicket) return "W";
   if (ball.extra_type === "wide") return "Wd";
@@ -357,55 +358,49 @@ score.target != null && (
         )}
 
         {/* Feature sections */}
-        <div className="grid gap-4 sm:grid-cols-2">
-          {[
-            {
-              title: "Predict Next Over",
-              description: "Predict runs and earn points.",
-              icon: Target,
-              color: "text-emerald-400"
-            },
-            {
-              title: "Leaderboard",
-              description: "Compete with other cricket fans.",
-              icon: Trophy,
-              color: "text-amber-400"
-            },
-            {
-              title: "Fan Chat",
-              description: "Discuss every moment of the match.",
-              icon: MessageCircle,
-              color: "text-blue-400"
-            },
-            {
-              title: "Ask AI",
-              description: "Your intelligent cricket companion.",
-              icon: Sparkles,
-              color: "text-purple-400"
-            }
-          ].map(feature => (
-            <section
-              key={feature.title}
-              className="rounded-2xl border border-slate-800
-                bg-slate-900 p-5"
-            >
-              <feature.icon className={feature.color} />
+        {/* Feature sections */}
+<div className="grid gap-4 sm:grid-cols-2">
 
-              <h3 className="mt-3 text-lg font-semibold">
-                {feature.title}
-              </h3>
+  <PredictionCard
+    key={`${auth.user?.id ?? "guest"}-${match?.cycle}-${match?.current_innings}`}
+    match={match}
+    balls={balls}
+    auth={auth}
+    onLogin={() => setShowAuth(true)}
+  />
 
-              <p className="mt-1 text-sm text-slate-400">
-                {feature.description}
-              </p>
+  <Leaderboard
+    matchId="demo"
+    user={auth.user}
+  />
 
-              <p className="mt-4 text-xs text-slate-500">
-                Coming soon
-              </p>
-            </section>
-          ))}
-        </div>
+  {/* Fan Chat */}
+  <FanChat
+  matchId="demo"
+  auth={auth}
+  onLogin={() => setShowAuth(true)}
+/>
 
+  {/* Ask AI */}
+  <section className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
+
+    <Sparkles className="text-purple-400" />
+
+    <h3 className="mt-3 text-lg font-semibold">
+      Ask AI
+    </h3>
+
+    <p className="mt-1 text-sm text-slate-400">
+      Your intelligent cricket companion.
+    </p>
+
+    <p className="mt-4 text-xs text-slate-500">
+      Coming soon
+    </p>
+
+  </section>
+
+</div>
         {/* Ball-by-ball feed */}
         <section className="rounded-2xl border
           border-slate-800 bg-slate-900 p-5">
