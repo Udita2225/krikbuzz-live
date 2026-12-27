@@ -8,7 +8,9 @@ import {
 import {
   resolvePredictions
 } from "./predictionEngine.js";
-
+import {
+  fallbackCommentary
+} from "./commentaryService.js";
 const MATCH_ID = "demo";
 const INDIA_PLAYERS = {
   batters: [
@@ -246,6 +248,19 @@ if (overCompleted || inningsCompleted) {
     );
   }
 }
+
+const initialCommentary =
+  fallbackCommentary(result.rows[0]);
+
+await client.query(
+  `UPDATE balls
+   SET commentary = $1
+   WHERE match_id = $2
+     AND seq = $3`,
+  [initialCommentary, MATCH_ID, seq]
+);
+
+result.rows[0].commentary = initialCommentary;
     await client.query("COMMIT");
 
 const event = {

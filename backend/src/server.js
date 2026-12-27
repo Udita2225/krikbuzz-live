@@ -9,27 +9,36 @@ import matchRoutes from "./routes/matches.js";
 import predictionRoutes from "./routes/predictions.js";
 import http from "node:http";
 import chatRoutes from "./routes/chat.js";
+
 import {
   initializeWebSocket,
-  broadcastBall
+  broadcastBall,
+  broadcastCommentary
 } from "./realtime/websocket.js";
 
+import {
+  scheduleCommentary
+} from "./services/commentaryService.js";
 
 dotenv.config();
-// Add this check here
+
 if (!process.env.JWT_SECRET) {
   throw new Error("JWT_SECRET is not configured");
 }
+
 const app = express();
 const PORT = process.env.PORT || 5000;
 
 // Middleware
 app.use(cors());
 app.use(express.json());
+
+// API routes
 app.use("/api/auth", authRoutes);
 app.use("/api/matches", matchRoutes);
 app.use("/api/matches", predictionRoutes);
 app.use("/api/matches", chatRoutes);
+
 // Health check endpoint
 app.get("/api/health", (req, res) => {
   res.status(200).json({
@@ -48,8 +57,12 @@ app.get("/api/db-test", async (req, res) => {
       message: "Database connected successfully",
       timestamp: result.rows[0].now
     });
+
   } catch (error) {
-    console.error("Database connection error:", error.message);
+    console.error(
+      "Database connection error:",
+      error.message
+    );
 
     res.status(500).json({
       status: "error",
@@ -57,7 +70,6 @@ app.get("/api/db-test", async (req, res) => {
     });
   }
 });
-
 
 // Protected user endpoint
 app.get("/api/auth/me", authenticate, (req, res) => {
@@ -78,15 +90,26 @@ app.get(
     });
   }
 );
-// Start server
+
+// Create HTTP server
 const server = http.createServer(app);
 
+// Initialize WebSocket server
 initializeWebSocket(server);
 
+// Start server
 server.listen(PORT, () => {
   console.log(
     `Server running on http://localhost:${PORT}`
   );
 
-  startSimulator(broadcastBall);
+  startSimulator((ball) => {
+
+    // Broadcast delivery immediately
+    broadcastBall(ball);
+
+    // Generate AI commentary asynchronously
+    scheduleCommentary(ball, broadcastCommentary);
+
+  });
 });

@@ -34,6 +34,7 @@ export function initializeWebSocket(server) {
     socket.matchId = matchId;
     socket.replaying = true;
     socket.pendingEvents = [];
+    socket.pendingCommentary = [];
     socket.lastSeq = since;
 
     console.log(
@@ -110,6 +111,15 @@ export function initializeWebSocket(server) {
       }
 
       socket.pendingEvents = [];
+      for (const event of socket.pendingCommentary) {
+  if (socket.readyState !== WebSocket.OPEN) {
+    return;
+  }
+
+  socket.send(JSON.stringify(event));
+}
+
+socket.pendingCommentary = [];
       socket.replaying = false;
 
       console.log(
@@ -154,5 +164,27 @@ export function broadcastBall(event) {
       socket.send(payload);
       socket.lastSeq = event.seq;
     }
+  }
+}
+
+export function broadcastCommentary(event) {
+  if (!wss) return;
+
+  const payload = JSON.stringify(event);
+
+  for (const socket of wss.clients) {
+    if (
+      socket.readyState !== WebSocket.OPEN ||
+      socket.matchId !== event.match_id
+    ) {
+      continue;
+    }
+
+    if (socket.replaying) {
+      socket.pendingCommentary.push(event);
+      continue;
+    }
+
+    socket.send(payload);
   }
 }

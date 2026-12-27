@@ -70,10 +70,35 @@ export default function useLiveMatch(matchId = "demo") {
       socket.onmessage = (event) => {
         if (!active) return;
 
-        const ball = JSON.parse(event.data);
+        let ball;
 
+        try {
+          ball = JSON.parse(event.data);
+        } catch {
+          console.error("Invalid WebSocket message");
+          return;
+        }
+
+        // Handle AI commentary updates
+        if (ball.type === "commentary") {
+          setBalls(previous =>
+            previous.map(existing =>
+              existing.seq === ball.seq
+                ? {
+                    ...existing,
+                    commentary: ball.commentary
+                  }
+                : existing
+            )
+          );
+
+          return;
+        }
+
+        // Handle normal ball events
         if (ball.type !== "ball") return;
 
+        // Prevent duplicate deliveries
         if (ball.seq <= lastSeq.current) return;
 
         lastSeq.current = ball.seq;
@@ -82,6 +107,7 @@ export default function useLiveMatch(matchId = "demo") {
           [...previous, ball].slice(-50)
         );
 
+        // Update live scoreboard
         if (ball.scoreboard) {
           setMatch(previous => {
             if (!previous) return previous;
@@ -125,6 +151,7 @@ export default function useLiveMatch(matchId = "demo") {
       };
     }
 
+    fetchMatch();
     connect();
 
     return () => {
