@@ -6,6 +6,13 @@ import authRoutes from "./routes/auth.js";
 import { authenticate, authorize } from "./middleware/auth.js";
 import { startSimulator } from "./services/simulator.js";
 import matchRoutes from "./routes/matches.js";
+import http from "node:http";
+
+import {
+  initializeWebSocket,
+  broadcastBall
+} from "./realtime/websocket.js";
+
 
 dotenv.config();
 // Add this check here
@@ -70,10 +77,14 @@ app.get(
   }
 );
 // Start server
-app.listen(PORT, () => {
+const server = http.createServer(app);
+
+initializeWebSocket(server);
+
+server.listen(PORT, () => {
   console.log(
     `Server running on http://localhost:${PORT}`
   );
 
-  startSimulator();
+  startSimulator(broadcastBall);
 });
