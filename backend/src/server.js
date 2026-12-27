@@ -2,15 +2,21 @@ import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
 import pool from "./db.js";
+import authRoutes from "./routes/auth.js";
+import { authenticate, authorize } from "./middleware/auth.js";
 
 dotenv.config();
-
+// Add this check here
+if (!process.env.JWT_SECRET) {
+  throw new Error("JWT_SECRET is not configured");
+}
 const app = express();
 const PORT = process.env.PORT || 5000;
 
 // Middleware
 app.use(cors());
 app.use(express.json());
+app.use("/api/auth", authRoutes);
 
 // Health check endpoint
 app.get("/api/health", (req, res) => {
@@ -40,6 +46,26 @@ app.get("/api/db-test", async (req, res) => {
   }
 });
 
+
+// Protected user endpoint
+app.get("/api/auth/me", authenticate, (req, res) => {
+  res.json({
+    message: "Authenticated successfully",
+    user: req.user
+  });
+});
+
+// Protected admin endpoint
+app.get(
+  "/api/admin/check",
+  authenticate,
+  authorize("admin"),
+  (req, res) => {
+    res.json({
+      message: "Admin access granted"
+    });
+  }
+);
 // Start server
 app.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`);
