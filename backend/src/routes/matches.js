@@ -168,13 +168,13 @@ router.get("/:id/balls", async (req, res) => {
       [req.params.id, since]
     );
 
-    res.json(
-      result.rows.map(ball => ({
-        ...ball,
-        type: "ball",
-        seq: Number(ball.seq)
-      }))
-    );
+   res.json({
+  balls: result.rows.map(ball => ({
+    ...ball,
+    type: "ball",
+    seq: Number(ball.seq)
+  }))
+});
 
   } catch (error) {
     console.error(error.message);

@@ -21,18 +21,17 @@ router.post(
 
     const matchId = req.params.id;
 
-    const {
-      prediction,
-      overNumber,
-      cycle,
-      innings
-    } = req.body;
+    const body = req.body ?? {};
 
+const prediction = body.bucket ?? body.prediction;
+const overNumber = body.over ?? body.overNumber;
+const innings = body.innings;
+let cycle = body.cycle;
     if (
       !PREDICTION_RANGES.includes(prediction) ||
       !Number.isInteger(overNumber) ||
       overNumber < 0 ||
-      !Number.isInteger(cycle) ||
+       (cycle !== undefined && !Number.isInteger(cycle)) ||
       !Number.isInteger(innings)
     ) {
       return res.status(400).json({
@@ -64,8 +63,10 @@ router.post(
         });
       }
 
-      if (
-        cycle !== match.cycle ||
+      cycle = cycle ?? match.cycle;
+
+if (
+  cycle !== match.cycle ||
         innings !== match.current_innings ||
         overNumber >= match.total_overs ||
         match.status !== "live"

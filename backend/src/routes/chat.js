@@ -69,8 +69,7 @@ router.post(
 
     try {
       const matchId = req.params.id;
-      const { message } = req.body;
-
+      const message = req.body?.text ?? req.body?.message;
       if (
         typeof message !== "string" ||
         message.trim().length === 0
