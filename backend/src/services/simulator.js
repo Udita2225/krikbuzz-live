@@ -266,11 +266,20 @@ const event = {
     return event;
 
   } catch (error) {
+  try {
     await client.query("ROLLBACK");
-    throw error;
-  } finally {
-    client.release();
+  } catch (rollbackError) {
+    console.error(
+      "Rollback failed:",
+      rollbackError.message
+    );
   }
+
+  throw error;
+
+} finally {
+  client.release();
+}
 }
 
 // Start automatic simulation
