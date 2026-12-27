@@ -6,6 +6,8 @@ const API_URL =
 const WS_URL =
   import.meta.env.VITE_WS_URL || "ws://localhost:5000";
 
+const HISTORY_LIMIT = 50;
+
 export default function useLiveMatch(matchId = "demo") {
   const [match, setMatch] = useState(null);
   const [balls, setBalls] = useState([]);
@@ -14,40 +16,75 @@ export default function useLiveMatch(matchId = "demo") {
   const [error, setError] = useState(null);
 
   const lastSeq = useRef(0);
+  const scoreboardSeq = useRef(0);
 
   useEffect(() => {
     let socket;
     let reconnectTimer;
     let active = true;
+    let initialized = false;
     let retryDelay = 1000;
 
     lastSeq.current = 0;
+    scoreboardSeq.current = 0;
+
     setBalls([]);
     setMatch(null);
     setLoading(true);
     setError(null);
+    setConnection("connecting");
 
     async function fetchMatch() {
-      try {
-        const response = await fetch(
-          `${API_URL}/api/matches/${matchId}`
-        );
+      const response = await fetch(
+        `${API_URL}/api/matches/${encodeURIComponent(matchId)}`
+      );
 
-        if (!response.ok) {
-          throw new Error("Unable to fetch match");
-        }
-
-        const data = await response.json();
-
-        if (active) {
-          setMatch(data);
-          setError(null);
-        }
-      } catch (err) {
-        if (active) setError(err.message);
-      } finally {
-        if (active) setLoading(false);
+      if (!response.ok) {
+        throw new Error("Unable to fetch match");
       }
+
+      const data = await response.json();
+
+      if (!active) return null;
+
+      const sequence = Number(data.latestSequence);
+
+      if (!Number.isSafeInteger(sequence) || sequence < 0) {
+        throw new Error("Invalid match sequence");
+      }
+
+      // Prevent stale REST responses from
+      // overwriting newer live scoreboard data.
+      if (sequence >= scoreboardSeq.current) {
+        scoreboardSeq.current = sequence;
+        setMatch(data);
+      }
+
+      setError(null);
+      setLoading(false);
+
+      return data;
+    }
+
+    function scheduleReconnect() {
+      if (!active) return;
+
+      clearTimeout(reconnectTimer);
+
+      setConnection("reconnecting");
+
+      reconnectTimer = setTimeout(
+        () => {
+          if (initialized) {
+            connect();
+          } else {
+            initialize();
+          }
+        },
+        retryDelay
+      );
+
+      retryDelay = Math.min(retryDelay * 2, 10000);
     }
 
     function connect() {
@@ -59,15 +96,7 @@ export default function useLiveMatch(matchId = "demo") {
         `${WS_URL}/ws?matchId=${encodeURIComponent(matchId)}&since=${lastSeq.current}`
       );
 
-      socket.onopen = () => {
-        if (!active) return;
-
-        setConnection("connected");
-        retryDelay = 1000;
-        fetchMatch();
-      };
-
-      socket.onmessage = (event) => {
+      socket.onmessage = event => {
         if (!active) return;
 
         let ball;
@@ -79,7 +108,19 @@ export default function useLiveMatch(matchId = "demo") {
           return;
         }
 
-        // Handle AI commentary updates
+        // Server has finished replaying missed balls.
+        if (ball.type === "ready") {
+          setConnection("connected");
+          retryDelay = 1000;
+
+          fetchMatch().catch(err => {
+            if (active) setError(err.message);
+          });
+
+          return;
+        }
+
+        // Apply asynchronous AI commentary.
         if (ball.type === "commentary") {
           setBalls(previous =>
             previous.map(existing =>
@@ -95,25 +136,41 @@ export default function useLiveMatch(matchId = "demo") {
           return;
         }
 
-        // Handle normal ball events
         if (ball.type !== "ball") return;
 
-        // Prevent duplicate deliveries
-        if (ball.seq <= lastSeq.current) return;
+        const sequence = Number(ball.seq);
 
-        lastSeq.current = ball.seq;
+        // Ignore duplicate deliveries.
+        if (sequence <= lastSeq.current) return;
+
+        // Reconnect if a sequence gap is detected.
+        if (sequence !== lastSeq.current + 1) {
+          console.warn("Sequence gap detected");
+
+          socket.close();
+          return;
+        }
+
+        lastSeq.current = sequence;
 
         setBalls(previous =>
-          [...previous, ball].slice(-50)
+          [...previous, ball].slice(-HISTORY_LIMIT)
         );
 
-        // Update live scoreboard
-        if (ball.scoreboard) {
+        // Historical replay must not overwrite
+        // a more recent scoreboard snapshot.
+        if (
+          ball.scoreboard &&
+          sequence > scoreboardSeq.current
+        ) {
+          scoreboardSeq.current = sequence;
+
           setMatch(previous => {
             if (!previous) return previous;
 
             return {
               ...previous,
+              latestSequence: sequence,
               cycle: ball.cycle,
               current_innings: ball.innings,
               firstInnings: ball.firstInnings,
@@ -140,19 +197,38 @@ export default function useLiveMatch(matchId = "demo") {
       socket.onclose = () => {
         if (!active) return;
 
-        setConnection("reconnecting");
-
-        reconnectTimer = setTimeout(
-          connect,
-          retryDelay
-        );
-
-        retryDelay = Math.min(retryDelay * 2, 10000);
+        scheduleReconnect();
       };
     }
 
-    fetchMatch();
-    connect();
+    async function initialize() {
+      try {
+        const data = await fetchMatch();
+
+        if (!active || !data) return;
+
+        // Load only the latest 50 historical balls
+        // when visiting the dashboard for the first time.
+        lastSeq.current = Math.max(
+          0,
+          Number(data.latestSequence) - HISTORY_LIMIT
+        );
+
+        initialized = true;
+
+        connect();
+
+      } catch (err) {
+        if (!active) return;
+
+        setError(err.message);
+        setLoading(false);
+
+        scheduleReconnect();
+      }
+    }
+
+    initialize();
 
     return () => {
       active = false;

@@ -28,19 +28,28 @@ router.get("/", async (req, res) => {
 router.get("/:id", async (req, res) => {
   try {
     const result = await pool.query(
-      `SELECT m.*,
-        COALESCE(SUM(b.runs + b.extras), 0)::int AS runs,
-        COUNT(b.id) FILTER (WHERE b.is_legal)::int AS legal_balls,
-        COUNT(b.id) FILTER (WHERE b.is_wicket)::int AS wickets
-       FROM matches m
-       LEFT JOIN balls b
-         ON b.match_id = m.id
-         AND b.cycle = m.cycle
-         AND b.innings = m.current_innings
-       WHERE m.id = $1
-       GROUP BY m.id`,
-      [req.params.id]
-    );
+  `SELECT m.*,
+    COALESCE(SUM(b.runs + b.extras), 0)::int AS runs,
+    COUNT(b.id) FILTER (
+      WHERE b.is_legal
+    )::int AS legal_balls,
+    COUNT(b.id) FILTER (
+      WHERE b.is_wicket
+    )::int AS wickets,
+    (
+      SELECT COALESCE(MAX(seq), 0)
+      FROM balls
+      WHERE match_id = m.id
+    ) AS latest_sequence
+   FROM matches m
+   LEFT JOIN balls b
+     ON b.match_id = m.id
+     AND b.cycle = m.cycle
+     AND b.innings = m.current_innings
+   WHERE m.id = $1
+   GROUP BY m.id`,
+  [req.params.id]
+);
 
     if (result.rows.length === 0) {
       return res.status(404).json({
@@ -49,15 +58,8 @@ router.get("/:id", async (req, res) => {
     }
 
     const match = result.rows[0];
-    const latestSequenceResult = await pool.query(
-  `SELECT COALESCE(MAX(seq), 0) AS seq
-   FROM balls
-   WHERE match_id = $1`,
-  [match.id]
-);
-
-const latestSequence = Number(
-  latestSequenceResult.rows[0].seq
+    const latestSequence = Number(
+  match.latest_sequence
 );
     const firstInningsResult = await pool.query(
   `SELECT
