@@ -540,3 +540,23 @@ Detailed system diagrams, database relationships,
 sequence diagrams, engineering trade-offs and proposed
 scalability improvements are available in
 [ARCHITECTURE.md](./ARCHITECTURE.md).
+## Evaluator Test Login
+
+Live application:
+https://krikbuzz-live-mu-hazel.vercel.app
+
+### Fan Account
+
+- Email: evaluator@example.com
+- Password: KrikbuzzDemo2026!
+- Role: Fan
+
+This dedicated public demonstration account allows
+evaluators to test predictions, leaderboards, fan chat
+and Ask AI without creating a new account.
+
+Evaluators may also register their own fan account.
+
+Administrator credentials are not published for
+security reasons. Administrative functionality can
+be demonstrated during the technical walkthrough.
