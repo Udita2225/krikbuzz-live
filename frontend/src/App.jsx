@@ -7,11 +7,16 @@ import {
   Target,
   MessageCircle,
   Sparkles,
-  LoaderCircle
+  LoaderCircle,
+  LogIn,
+  LogOut,
+  UserRound
 } from "lucide-react";
 
 import useLiveMatch from "./hooks/useLiveMatch";
-
+import { useState } from "react";
+import useAuth from "./hooks/useAuth";
+import AuthModal from "./components/AuthModal";
 function getBallLabel(ball) {
   if (ball.is_wicket) return "W";
   if (ball.extra_type === "wide") return "Wd";
@@ -51,7 +56,9 @@ function App() {
     loading,
     error
   } = useLiveMatch("demo");
+ const auth = useAuth();
 
+const [showAuth, setShowAuth] = useState(false);
   const score = match?.scoreboard;
   const requiredRunRate =
   score?.target != null &&
@@ -75,37 +82,85 @@ function App() {
 
       {/* Navigation */}
       <header className="sticky top-0 z-10 border-b
-        border-slate-800 bg-slate-950/95 backdrop-blur">
+  border-slate-800 bg-slate-950/95 backdrop-blur">
 
-        <div className="mx-auto flex max-w-6xl
-          items-center justify-between px-4 py-4">
+  <div className="mx-auto flex max-w-6xl
+    items-center justify-between gap-3 px-4 py-4">
 
-          <div className="flex items-center gap-3">
-            <Activity className="text-emerald-400" />
+    {/* Logo */}
+    <div className="flex items-center gap-2 sm:gap-3">
+      <Activity className="shrink-0 text-emerald-400" />
 
-            <h1 className="text-xl font-bold
-              text-emerald-400 sm:text-2xl">
-              Krikbuzz Live
-            </h1>
-          </div>
+      <h1 className="text-base font-bold
+        text-emerald-400 sm:text-2xl">
+        Krikbuzz Live
+      </h1>
+    </div>
 
-          <div className={`flex items-center gap-2 text-xs
-            sm:text-sm ${
-              connected
-                ? "text-emerald-400"
-                : "text-amber-400"
-            }`}>
+    {/* Right side of header */}
+    <div className="flex shrink-0 items-center gap-3">
 
-            {connected
-              ? <Wifi size={16} />
-              : <WifiOff size={16} />}
+      {/* Connection status */}
+      <div className={`flex items-center gap-2 text-xs
+        sm:text-sm ${
+          connected
+            ? "text-emerald-400"
+            : "text-amber-400"
+        }`}>
 
-            <span role="status">
-              {connected ? "Connected" : connection}
+        {connected
+          ? <Wifi size={16} />
+          : <WifiOff size={16} />}
+
+        <span role="status" className="sr-only sm:not-sr-only">
+          {connected ? "Connected" : connection}
+        </span>
+      </div>
+
+      {/* Authentication */}
+      {auth.user ? (
+        <>
+          <div className="hidden items-center gap-2 sm:flex">
+            <UserRound
+              size={18}
+              className="text-emerald-400"
+            />
+
+            <span className="max-w-32 truncate text-sm font-medium">
+              {auth.user.name}
             </span>
           </div>
-        </div>
-      </header>
+
+          <button
+            onClick={auth.logout}
+            aria-label="Logout"
+            className="flex items-center gap-2 rounded-lg
+            border border-slate-700 px-3 py-2
+            text-sm text-slate-300 hover:bg-slate-800"
+          >
+            <LogOut size={16} />
+
+            <span className="hidden sm:inline">
+              Logout
+            </span>
+          </button>
+        </>
+      ) : (
+        <button
+          onClick={() => setShowAuth(true)}
+          className="flex items-center gap-2 rounded-lg
+          bg-emerald-500 px-3 py-2 text-sm
+          font-semibold text-slate-950
+          hover:bg-emerald-400"
+        >
+          <LogIn size={16} />
+          Login
+        </button>
+      )}
+
+    </div>
+  </div>
+</header>
 
       <main className="mx-auto max-w-6xl space-y-6
         px-4 py-6">
@@ -399,6 +454,13 @@ score.target != null && (
         </footer>
 
       </main>
+        {showAuth && (
+        <AuthModal
+          auth={auth}
+          onClose={() => setShowAuth(false)}
+        />
+      )}
+
     </div>
   );
 }
